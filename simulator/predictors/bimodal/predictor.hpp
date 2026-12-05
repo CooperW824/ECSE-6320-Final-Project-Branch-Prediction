@@ -36,6 +36,7 @@ class BimodalPredictor
         bool predict (uint64_t seq_no, uint8_t piece, uint64_t PC)
         {
             // TODO: This evaluates the prediction depending on the input vector and weights of the perceptron
+            return false;
         }
 
         bool predict_using_given_hist (uint64_t seq_no, uint8_t piece, uint64_t PC, const bool pred_time_predict)

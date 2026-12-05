@@ -25,11 +25,33 @@ CC = g++
 OPT = -O3
 LIBS = -lcbp -lz
 #FLAGS = -std=c++11 -L./lib $(LIBS) $(OPT)
-FLAGS = -std=c++17 -L./lib $(LIBS) $(OPT)
+FLAGS = -std=c++17 $(PREDICTOR_FLAGS) -L./lib $(LIBS) $(OPT)
 CPPFLAGS = -std=c++17 $(OPT)
 
-OBJ = cond_branch_predictor_interface.o my_cond_branch_predictor.o
-DEPS = cbp.h cond_branch_predictor_interface.h my_cond_branch_predictor.h
+# Conditional branch predictor to simulate, e.g. make PREDICTOR=perceptron
+# Valid values: bimodal (default), bi-mode, perceptron, tage-sc-l
+PREDICTOR ?= bimodal
+
+ifeq ($(PREDICTOR),bimodal)
+PREDICTOR_HDR = predictors/bimodal/predictor.hpp
+PREDICTOR_CLASS = BimodalPredictor
+else ifeq ($(PREDICTOR),bi-mode)
+PREDICTOR_HDR = predictors/bi-mode/predictor.hpp
+PREDICTOR_CLASS = BiModePredictor
+else ifeq ($(PREDICTOR),perceptron)
+PREDICTOR_HDR = predictors/perceptron/predictor.hpp
+PREDICTOR_CLASS = PerceptronPredictor
+else ifeq ($(PREDICTOR),tage-sc-l)
+PREDICTOR_HDR = predictors/tage-sc-l/cbp2016_tage_sc_l.h
+PREDICTOR_CLASS = CBP2016_TAGE_SC_L
+PREDICTOR_FLAGS += -DPREDICTOR_TAGE_SC_L
+else
+$(error Unknown PREDICTOR '$(PREDICTOR)'. Valid values: bimodal bi-mode perceptron tage-sc-l)
+endif
+PREDICTOR_FLAGS += -DPREDICTOR_HEADER='"$(PREDICTOR_HDR)"' -DPREDICTOR_CLASS=$(PREDICTOR_CLASS)
+
+OBJ = cond_branch_predictor_interface.o
+DEPS = cbp.h $(PREDICTOR_HDR)
 
 DEBUG=0
 ifeq ($(DEBUG), 1)
@@ -47,10 +69,18 @@ lib:
 cbp: $(OBJ) | lib
 	$(CC) $(FLAGS) -o $@ $^
 
+# Rewrite .predictor only when PREDICTOR changes so objects rebuild after a switch
+.predictor: FORCE
+	@echo '$(PREDICTOR)' | cmp -s - $@ || echo '$(PREDICTOR)' > $@
+
+FORCE:
+
+$(OBJ): .predictor
+
 %.o: %.cc $(DEPS)
 	$(CC) $(FLAGS) -c -o $@ $<
 
 
 clean:
-	rm -f *.o cbp
+	rm -f *.o cbp .predictor
 	make -C lib clean

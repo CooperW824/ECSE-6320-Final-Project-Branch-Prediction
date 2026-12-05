@@ -4,3 +4,7 @@ simulator-traces
 *.fls
 *.log
 *.gz
+*.o
+.predictor
+cbp
+*.a
