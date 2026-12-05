@@ -1,0 +1,59 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{url}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+
+\title{Hugepages for Virtual Memory: Tradeoffs and Management Techniques}
+
+\author{\IEEEauthorblockN{Cooper Werner}
+    \IEEEauthorblockA{\textit{Douglas A. Mercer Department of Electrical and Computer Systems Engineering} \\
+        \textit{Rensselaer Polytechnic Institute}\\
+        Troy, NY 12180 \\
+        wernec6@rpi.edu
+    }
+}
+
+\maketitle
+
+\begin{abstract}
+    As main memory capacity has grown to hundreds of gigabytes and beyond, TLB coverage as a fraction of memory has
+    steadily shrunk, and address translation now consumes a significant share of execution time for memory-intensive
+    workloads. Hugepages restore coverage by mapping memory in 2 MiB or 1 GiB units, but they introduce their own
+    costs: internal and external fragmentation, write amplification for dirty pages, and latency spikes from memory
+    compaction. This paper reviews five works that address this tradeoff at different layers of the software stack.
+    It covers the motivation for larger page sizes, reservation-based superpage support in FreeBSD and the more
+    aggressive approach taken by Linux's transparent hugepages, OS-level policies that manage hugepage utilization
+    and physical contiguity, and a hugepage-aware user-space allocator deployed at datacenter scale. Across these
+    works, the benefit of hugepages depends on keeping them densely used and physically contiguous, which requires
+    coordinated design between the OS and the allocator.
+
+\end{abstract}
+
+\begin{IEEEkeywords}
+    memory, hugepages, memory allocation
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+
+% Set the bibliography style to IEEEtran
+\bibliographystyle{IEEEtran}
+
+% Link your .bib file (without the .bib extension)
+\bibliography{references}
+
+\end{document}
