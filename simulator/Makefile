@@ -45,6 +45,9 @@ else ifeq ($(PREDICTOR),tage-sc-l)
 PREDICTOR_HDR = predictors/tage-sc-l/cbp2016_tage_sc_l.h
 PREDICTOR_CLASS = CBP2016_TAGE_SC_L
 PREDICTOR_FLAGS += -DPREDICTOR_TAGE_SC_L
+else ifeq ($(PREDICTOR),gshare)
+PREDICTOR_HDR = predictors/gshare/predictor.hpp
+PREDICTOR_CLASS = GSharePredictor
 else
 $(error Unknown PREDICTOR '$(PREDICTOR)'. Valid values: bimodal bi-mode perceptron tage-sc-l)
 endif

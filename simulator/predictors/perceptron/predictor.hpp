@@ -53,7 +53,7 @@ class PerceptronPredictor {
 private:
   // Weights for each perceptron, the WEIGTH_BITS is not used in the code, but
   // is used to calculate the resource utilization in SRAM Cells
-  int64_t weights[BRANCH_TABLE_SIZE][HISTORY_LENGTH + 1]; // +1 for bias weight
+  int32_t weights[BRANCH_TABLE_SIZE][HISTORY_LENGTH + 1]; // +1 for bias weight
 
   uint64_t global_history_register =
       0; // Global History Register (GHR) to track the last HISTORY_LENGTH
@@ -87,14 +87,14 @@ public:
 
   bool predict(uint64_t seq_no, uint8_t piece, uint64_t PC) {
 
-    int64_t *perceptron = weights[hash_pc(PC)];
+    int32_t *perceptron = weights[hash_pc(PC)];
     int64_t sum = perceptron[0]; // Start with the bias weight
 
     // Since a branch is either taken (1) or not taken (-1), history just
     // determines whether to add or subtract the weight for that branch.
     for (int i = 1; i <= HISTORY_LENGTH; ++i) {
-      sum +=
-          (global_history_register >> (i)) & 1 ? perceptron[i] : -perceptron[i];
+      sum += (global_history_register >> (i - 1)) & 1 ? perceptron[i]
+                                                      : -perceptron[i];
     }
 
     Pending pending;
@@ -133,10 +133,11 @@ public:
     if (resolveDir == predDir && std::abs(pending.sum) > TRAINING_THRESHOLD) {
       // No update needed if the prediction was correct and the sum is above the
       // threshold
+      pending_updates.erase(it);
       return;
     }
 
-    int64_t *perceptron = weights[pending.perceptron_index];
+    int32_t *perceptron = weights[pending.perceptron_index];
 
     // Update the bias weight
     if (resolveDir) {
@@ -149,7 +150,7 @@ public:
 
     // Update the weights based on the resolved direction
     for (int i = 1; i <= HISTORY_LENGTH; ++i) {
-      bool history_bit = (pending.ghr >> (i)) & 1;
+      bool history_bit = (pending.ghr >> (i - 1)) & 1;
       perceptron[i] = std::clamp<int64_t>(
           perceptron[i] + (history_bit == resolveDir ? 1 : -1),
           -(1 << (WEIGHT_BITS - 1)), (1 << (WEIGHT_BITS - 1)) - 1);
