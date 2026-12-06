@@ -1,0 +1,10 @@
+Predictor, Bimodal   , Gshare    ,             , Bi-Mode   ,             , Perceptron, 
+Sizes    , Index Bits, Index Bits, History Bits, Index Bits, History Bits, Index Bits, History Bits
+256B     , 10        , 9         , 5           , 7         , 4           , 4         , 8
+512B     , 11        , 10        , 5           , 9         , 6           , 5         , 12
+1KiB     , 12        , 12        , 6           , 10        , 7           , 6         , 12
+2KiB     , 13        , 13        , 8           , 11        , 9           , 7         , 17
+4KiB     , 14        , 14        , 8           , 12        , 11          , 7         , 28
+8KiB     , 15        , 15        , 11          , 13        , 13          , 8         , 34
+16KiB    , 16        , 16        , 14          , 14        , 14          , 9         , 34
+32KiB    , 17        , 17        , 15          , 15        , 15          , 9         , 61

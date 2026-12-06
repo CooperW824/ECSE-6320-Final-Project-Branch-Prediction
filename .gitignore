@@ -8,3 +8,4 @@ simulator-traces
 .predictor
 cbp
 *.a
+.~lock.*
