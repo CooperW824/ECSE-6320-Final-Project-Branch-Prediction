@@ -11,34 +11,265 @@
 \usepackage{subcaption}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
+\usepackage{tabularx}
 
 
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
 
-\title{}
+\title{Perceptron is All You Need: Fast and Accurate Branch Prediction with the Perceptron Algorithm}
 
 \author{\IEEEauthorblockN{Cooper Werner}
-    \IEEEauthorblockA{\textit{Douglas A. Mercer Department of Electrical and Computer Systems Engineering} \\
-        \textit{Rensselaer Polytechnic Institute}\\
-        Troy, NY 12180 \\
-        wernec6@rpi.edu
-    }
+	\IEEEauthorblockA{\textit{Douglas A. Mercer Department of Electrical and Computer Systems Engineering} \\
+		\textit{Rensselaer Polytechnic Institute}\\
+		Troy, NY 12180 \\
+		wernec6@rpi.edu
+	}
 }
 
 \maketitle
 
 \begin{abstract}
-
+	Dynamic branch prediction is a critical component of modern high-performance processors, enabling them to speculatively execute instructions and improve instruction-level parallelism.
+	There are many different branch prediction algorithms, each with its own strengths and weaknesses. In this paper, I explore the use of the perceptron algorithm for branch prediction,
+	which has been shown to be effective in previous research and in real world applications. I implement a number of different branch predictors, including a perceptron predictor, and
+	evaluate their branch prediction and instruction per cycle (IPC) performance using the CBP2025 benchmark suite. I find that the perceptron predictor is able to achieve high branch
+	prediction accuracy and IPC performance, outperforming other branch predictors in many cases.
 \end{abstract}
 
 \begin{IEEEkeywords}
-
+	CPU architecture, branch prediction, perceptron algorithm, instruction-level parallelism, performance evaluation
 \end{IEEEkeywords}
 
 \section{Introduction}
 
+The goals for every CPU is to execute the correct instructions in the correct order as quickly as possible. To do this,
+modern CPUs use a variety of techniques to improve instruction-level parallelism (ILP), including pipelining,
+out-of-order execution, and speculative execution. In speculative execution, the CPU predicts the outcome of a branch
+instruction and continues executing instructions along the predicted path. If the prediction is correct, the CPU can
+continue executing instructions without any delay. However, if the prediction is incorrect, the CPU must discard the
+speculatively executed instructions and restart execution from the correct path, which can result in a significant
+performance penalty. Since branch prediction can happen millions or even billions of times per second, it is critical
+that branch prediction is both fast and accurate.
+
+There have been many different branch prediction algorithms proposed over the years, each with its own strengths and
+weaknesses. In this paper, I explore the use of the perceptron algorithm for branch prediction as proposed by Jimenez
+et al., which utilizes a simple machine learning technique to make predictions based on the history of branch outcomes.
+I implement a number of different branch predictors, including a perceptron predictor, and evaluate their branch
+prediction and instruction per cycle (IPC) performance using the CBP2026 benchmark suite to replicate the results of
+Jimenez et al. and answer the our central question: is the perceptron algorithm all you need for fast and accurate
+branch prediction?
+
+\section{Background}
+
+\subsection{What is dynamic branch prediction?}
+
+In modern CPUs, dynamic branch prediction is a critical component of the instruction fetch stage. Unlike static branch
+prediction, which makes predictions based on the source code, dynamic branch prediction uses runtime information to
+make predictions about the outcome of branch instructions. Branch instructions are instructions that can change the
+flow of execution based on a condition, such as an if statement or a loop. Since CPUs are pipelined and instructions
+are fetched and executed in parallel, the specific variables that determine the outcome of a branch instruction may not
+be known until later in the pipeline. In a naive implementation, the CPU would have to wait until the outcome of the
+branch instruction is known before fetching and executing the instructions along the correct path. This can result in a
+significant performance penalty, as the CPU is idle while waiting for the branch outcome. Instead, modern CPUs use
+dynamic branch prediction to predict the outcome of a branch instruction based on previous branch outcomes and other
+information. If the prediction is correct, the CPU can continue executing instructions without any delay. However, if
+the prediction is incorrect, the CPU must discard the speculatively executed instructions and restart execution from
+the correct path, which can result in a significant performance penalty.
+
+\subsection{Branch Prediction Algorithms Evaluated}
+
+In this paper, I evaluate the performance of four different branch prediction algorithms: bimodal, bi-mode, gshare, and
+perceptron. Data from the CBP2016 winner, TAGE-SC-L, is also included as a high-performing baseline for branch
+prediction accuracy and IPC performance, but it's implementation is not included in this paper. A summary of each
+branch prediction algorithm is given in Table \ref{tab:branch_predictors}.
+
+% Preamble: \usepackage{booktabs, tabularx, array}
+
+% Preamble: \usepackage{booktabs, tabularx, array}
+
+\begin{table*}[t]
+	\centering
+	\small
+	\renewcommand{\arraystretch}{1.3}
+	\caption{Summary of the evaluated branch predictors. $n$ is the number of index bits,
+		$m$ the number of global history bits, and $h$ the perceptron history length.
+		Storage counts predictor state only (tables, weights, history register) and excludes
+		per-branch in-flight metadata.}
+	\label{tab:branch_predictors}
+	\begin{tabularx}{\textwidth}{@{}l X X X @{}}
+		\toprule
+		Predictor  & Structure and indexing                                                                                                                                                           & Prediction                                                                             & Update                                                                                                                                                               \\
+		\midrule
+		Bimodal    & $2^n$ two-bit saturating counters, indexed by the hashed PC.                                                                                                                     & MSB of the selected counter.                                                           & Saturating increment on taken, decrement on not taken.                                                                                                               \\
+		Gshare     & $2^n$ two-bit counters, indexed by the hashed PC $\oplus$ the last $m$ branch outcomes.                                                                                          & MSB of the selected counter.                                                           & Same as bimodal.                                                                                                                                                     \\
+		Bi-mode    & Choice table indexed by the hashed PC, plus taken and not-taken direction tables indexed by the hashed PC $\oplus$ the last $m$ outcomes; each table has $2^n$ two-bit counters. & MSB of the counter in the direction table chosen by the choice counter's MSB.          & Train only the selected direction table. Train the choice table with the outcome, unless the choice disagreed with the outcome and the final prediction was correct. \\
+		Perceptron & $2^n$ rows, each holding $h+1$ signed $w$-bit weights, indexed by the hashed PC.                                                                                                 & Sign of $y = w_0 + \sum_{i=1}^{h} w_i x_i$, with $x_i \in \{-1,+1\}$ the history bits. & If mispredicted or $|y| \le \theta$, set $w_i \leftarrow w_i + t\,x_i$ with saturation, where $\theta = \lfloor 1.93h + 14 \rfloor$.                                 \\
+		\bottomrule
+	\end{tabularx}
+\end{table*}
+
+The Bimodal predictor, first introduced by Smith in 1981, is a simple branch predictor that uses a two bit saturating
+counter to predict the outcome of a branch instruction. The branch predictor maintains a table of counters, indexed by
+the hash of the branch instruction's address. \cite{Smith1981A} Each counter can store one of four states: strongly
+taken, weakly taken, weakly not taken, and strongly not taken. \cite{Smith1981A} When a branch instruction is
+encountered, the predictor uses the lower bits of the instruction's address to index into the table and retrieve the
+corresponding counter. If the counter is in the strongly taken or weakly taken state, the predictor predicts that the
+branch will be taken. \cite{Smith1981A} If the counter is in the weakly not taken or strongly not taken state, the
+predictor predicts that the branch will not be taken. \cite{Smith1981A} If the prediction is correct, the predictor
+updates the counter to reflect the actual outcome. \cite{Smith1981A} After the branch instruction is executed, the
+predictor updates the counter based on the actual outcome of the branch instruction.
+
+The Gshare predictor, first introduced by McFarling in 1993, is a branch predictor that modifies the bimodal predictor
+to use a global history register to improve prediction accuracy. \cite{McFarling1993Combining} To predict the outcome
+of the branch instruction, the predictor uses a hash of the instruction's address XOR'd with the global history
+register to index into the table of counters and retrieve the corresponding counter. \cite{McFarling1993Combining} The
+predictor then uses the counter to make a prediction about the outcome of the branch instruction.
+\cite{McFarling1993Combining} The global history register is updated with the outcome of the branch instruction after
+it is executed. \cite{McFarling1993Combining}
+
+The Bi-Mode predictor, first introduced by Lee et al. in 1997, is a branch predictor that uses two separate tables of
+counters to predict the outcome of a branch instruction. \cite{Lee1997The} The goal of this predictor was to improve
+the accuracy of branch prediction by reducing misprediction rates due to branch aliasing. \cite{Lee1997The} Branch
+aliasing occurs when two different branch instructions map to the same entry in the predictor's table, causing the
+predictor to make incorrect predictions. \cite{Lee1997The} The Bi-Mode predictor uses three separate tables of
+counters, one choice table that makes a general prediction and then uses two additional tables, one for branches that
+are likely to be taken and one for branches that are likely to be not taken. \cite{Lee1997The} The secondary tables are
+indexed differently from the choice table to prevent aliasing even if two branches map to the same entry in the choice
+table. \cite{Lee1997The} When a branch instruction is encountered, the predictor uses a hash of the instruction's
+address to index into the choice table and retrieve the corresponding counter. \cite{Lee1997The} This counter value is
+then used to select one of the two secondary tables, which are then indexed using the hash of the instruction's address
+XOR'd with the global history register. \cite{Lee1997The} The predictor then retrieves the corresponding counter from
+the selected secondary table and uses it to make a prediction about the outcome of the branch instruction. Once the
+branch instruction is executed we always update the selected secondary table's counter based on the actual outcome of
+the branch instruction. \cite{Lee1997The} The choice table is updated with the outcome of the branch instruction except
+when the choice table's selection disagreed with the outcome and the final prediction was correct anyway.
+\cite{Lee1997The} The unselected secondary table's counter is never updated.
+
+The Perceptron predictor, first introduced by Jimenez et al. in 2001, is a branch predictor that uses a simple machine
+learning technique to make predictions based on the history of branch outcomes. \cite{JimenezDynamic} The perceptron
+predictor maintains a table of perceptrons, indexed by a hash of the branch instruction's address.
+\cite{JimenezDynamic} Each perceptron consists of a set of weights, one for each bit in the global history register,
+and a bias weight. \cite{JimenezDynamic} To predict the outcome of a branch instruction, the predictor computes the dot
+product of the weights and a modified global history vector, then adds the bias weight. If the result is greater than
+or equal to zero, the predictor predicts that the branch will be taken. \cite{JimenezDynamic} Instead of being 0 or 1,
+the global history vector is modified to be -1 for not taken and +1 for taken. \cite{JimenezDynamic} Then once the
+branch instruction is executed, the predictor increments the weights where the history bit and the actual outcome
+match, and decrements the weights where they do not match. \cite{JimenezDynamic} The perceptron predictor has been
+shown to be effective in previous research and in real world applications. It has been used in both IBM's
+z/Architecture and AMD's Zen 2 microarchitecture, and has been shown to achieve high branch prediction accuracy and IPC
+performance. \cite{Suggs2020The} \cite{Adiga2020The}
+
+\section{Resource Utilization}
+
+Since silicon is a limited resource, it is important to consider the resource utilization of each branch predictor. To
+measure the resource utilization of each branch predictor, we calculate the number of bits required to store the
+predictor state, including the tables, weights, and history register. Then for each experiment, we configure each
+branch predictor to use approximately the same amount of storage, so that we can compare the performance of each branch
+predictor on a level playing field. The equations used to calculate the storage requirements for each branch predictor
+are explained below.
+
+The bimodal predictor requires $2^n$ two-bit counters, where $n$ is the number of index bits. Therefore, the total
+resource usage is given by equation \ref{eq:bimodal_storage}.
+\begin{equation}
+	\label{eq:bimodal_storage}
+	\text{Bimodal Bits} = 2^n \times 2 \text{ bits}
+\end{equation}
+
+The gshare predictor requires $2^n$ two-bit counters, where $n$ is the number of index bits. Plus the number of global
+history bits, $m$, which is stored in a global history register. Since the Gshare predictoruses the global history
+register to index into the table of counters and this history can change between prediction and execution due to
+out-of-order execution and other branches in flight, this predictor requires additional metadata to store index for
+each branch that is currently in flight. For the purposes of this paper, I assume that there are 64 branches in flight
+at any given time which adds and additional $64 \cdot n$ bits of storage to the gshare predictor. Therefore, the total
+resource usage is given by equation \ref{eq:gshare_storage}.
+\begin{equation}
+	\label{eq:gshare_storage}
+	\text{Gshare Bits} = 2^n \times 2 \text{ bits} + m \text{ bits} + 64 \cdot n \text{ bits}
+\end{equation}
+
+The bi-mode predictor requires three tables each with $2^n$ two-bit counters, where $n$ is the number of index bits.
+Plus the number of global history bits, $m$, which is stored in a global history register. Lastly since the bi-mode
+predictor uses the global history register to index into the table of counters and this history can change between
+prediction and execution for the same reasons as the gshare predictor, this predictor requires additional metadata to
+store index for each branch that is currently in flight. The bimode predictor requires that we store the index into the
+choice table, the index into the selected direction table, and the selected direction table for each branch that is
+currently in flight. Assuming the same 64 branches in flight as the gshare predictor, this adds an additional $64 \cdot
+	(2n + 1)$ bits of storage to the bi-mode predictor. Therefore, the total resource usage is given by equation
+\ref{eq:bi-mode_storage}.
+\begin{equation}
+	\label{eq:bi-mode_storage}
+	\text{Bi-Mode Bits} = 3 \cdot 2^n \times 2 \text{ bits} + m \text{ bits} + 64 \cdot (2n + 1) \text{ bits}
+\end{equation}
+
+The perceptron predictor is a bit more complex. As determined by Jimenez et al. the optimal number of bits for each
+weight is given by $w = 1 + \lfloor \log_2(\lfloor 1.93h + 14\rfloor) \rfloor$, where $h$ is the perceptron history
+length. \cite{JimenezDynamic} The perceptron predictor requires $2^n$ perceptrons, each with $h + 1$ weights of $w$
+bits, where $n$ is the number of index bits. Plus the number of global history bits, $h$, which is stored in a global
+history register. Since the perceptron predictor uses the global history register to index into the table of
+perceptrons and the history can change between prediction and execution for the same reasons as the gshare and bi-mode
+predictors, this predictor requires additional metadata to store index for each branch that is currently in flight. The
+perceptron must keep track of the index into the perceptron table, the sum of the prediction to know when to stop
+training ($s = w + \lceil \log_2(h+1) \rceil \text{bits}$), and the global history register for each branch that is
+currently in flight. Assuming the same 64 branches in flight as the gshare and bi-mode predictors, this adds an
+additional $64 \cdot (n + s + h)$ bits of storage to the perceptron predictor. Therefore, the total resource usage is
+given by equation \ref{eq:perceptron_storage}.
+\begin{equation}
+	\label{eq:perceptron_storage}
+	\text{Perceptron Bits} = 2^n \times (h + 1) \times w + h + 64 \cdot (n + s + h) \text{ bits}
+\end{equation}
+
+\section{Methodology}
+
+To evaluate the performance of the different branch prediction algorithms, I implemented each algorithm in C++ running
+within the Championship Branch Prediction 2025 (CBP2025) benchmark suite. The CBP2025 benchmark suite is a simulator
+that simulates the execution of real world applications on a modern CPU architecture, and provides relevant information
+about the execution of the applications to potential branch predictors to measure their performance.
+\cite{Rotenberg20256Th}
+
+The CBP2025 benchmark suite provides 6 classifications of workloads: int, fp, infra, compress, media, and web.
+\cite{Rotenberg20256Th} To get a representative sample of workloads, I selected the first two workloads from each
+classification, for a total of 12 workloads. My python script then collects the instruction per cycle (IPC),
+misprediction rate, and miss prediction per kilo instruction (MPKI) for each workload and each branch predictor
+configuration. The IPC and MPKI are then averaged using the geometric mean to get a single value for each branch
+predictor configuration. The misprediction rate is averaged using the harmonic mean to get a single value for each
+branch predictor configuration.
+
+With my predictors I ran three experiments to evaluate the performance of each branch predictor. The first experiment
+looks at the average miss rate and IPC performance of each branch predictor at a fixed storage budget of 32KiB. The
+second experiment looks at the average miss rate and IPC performance of each branch predictor sweeping the storage
+budget from 256B to 32KiB. The third experiment looks at the MPKI performance of each branch predictor for each of the
+twelve workloads at fixed storage sizes of 8KiB, 16KiB, and 32KiB. The results of these experiments are presented in
+the next section. To ensure fairness, each branch predictor was configured to use approximately the same amount of
+storage for each experiment. The budgets weren't strict, but rather approximate this way Gshare wouldn't be harmed by
+being forced to use half the storage to accomodate its history bits. The different configurations for each predictor are listed in Table
+\ref{tab:branch_predictor_configs}.
+
+\begin{table}[t]
+	\centering
+	\small
+	\caption{Predictor configurations at each storage budget. Bimodal uses only an
+		index; the other predictors also use a history length ($m$ for gshare and
+		bi-mode, $h$ for the perceptron).}
+	\label{tab:branch_predictor_configs}
+	\begin{tabular}{@{}l c cc cc cc@{}}
+		\toprule
+		        & Bimodal & \multicolumn{2}{c}{Gshare} & \multicolumn{2}{c}{Bi-mode} & \multicolumn{2}{c}{Perceptron}                   \\
+		\cmidrule(lr){2-2} \cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(l){7-8}
+		Size    & $n$     & $n$                        & $m$                         & $n$                            & $m$ & $n$ & $h$ \\
+		\midrule
+		256\,B  & 10      & 9                          & 5                           & 7                              & 4   & 4   & 8   \\
+		512\,B  & 11      & 10                         & 5                           & 9                              & 6   & 5   & 12  \\
+		1\,KiB  & 12      & 12                         & 6                           & 10                             & 7   & 6   & 12  \\
+		2\,KiB  & 13      & 13                         & 8                           & 11                             & 9   & 7   & 17  \\
+		4\,KiB  & 14      & 14                         & 8                           & 12                             & 11  & 7   & 28  \\
+		8\,KiB  & 15      & 15                         & 11                          & 13                             & 13  & 8   & 34  \\
+		16\,KiB & 16      & 16                         & 14                          & 14                             & 14  & 9   & 34  \\
+		32\,KiB & 17      & 17                         & 15                          & 15                             & 15  & 9   & 61  \\
+		\bottomrule
+	\end{tabular}
+\end{table}
 
 % Set the bibliography style to IEEEtran
 \bibliographystyle{IEEEtran}

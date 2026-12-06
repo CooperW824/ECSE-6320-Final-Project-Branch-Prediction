@@ -13,3 +13,5 @@ cbp
 build/
 *.out
 __pycache__
+*.bbl
+*.blg
