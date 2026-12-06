@@ -9,3 +9,5 @@ simulator-traces
 cbp
 *.a
 .~lock.*
+.build_config
+build/

@@ -29,7 +29,7 @@ FLAGS = -std=c++17 $(PREDICTOR_FLAGS) -L./lib $(LIBS) $(OPT)
 CPPFLAGS = -std=c++17 $(OPT)
 
 # Conditional branch predictor to simulate, e.g. make PREDICTOR=perceptron
-# Valid values: bimodal (default), bi-mode, perceptron, tage-sc-l
+# Valid values: bimodal (default), bi-mode, perceptron, gshare, tage-sc-l
 PREDICTOR ?= bimodal
 
 ifeq ($(PREDICTOR),bimodal)
@@ -38,6 +38,9 @@ PREDICTOR_CLASS = BimodalPredictor
 else ifeq ($(PREDICTOR),bi-mode)
 PREDICTOR_HDR = predictors/bi-mode/predictor.hpp
 PREDICTOR_CLASS = BiModePredictor
+else ifeq ($(PREDICTOR),gshare)
+PREDICTOR_HDR = predictors/gshare/predictor.hpp
+PREDICTOR_CLASS = GSharePredictor
 else ifeq ($(PREDICTOR),perceptron)
 PREDICTOR_HDR = predictors/perceptron/predictor.hpp
 PREDICTOR_CLASS = PerceptronPredictor
@@ -45,13 +48,19 @@ else ifeq ($(PREDICTOR),tage-sc-l)
 PREDICTOR_HDR = predictors/tage-sc-l/cbp2016_tage_sc_l.h
 PREDICTOR_CLASS = CBP2016_TAGE_SC_L
 PREDICTOR_FLAGS += -DPREDICTOR_TAGE_SC_L
-else ifeq ($(PREDICTOR),gshare)
-PREDICTOR_HDR = predictors/gshare/predictor.hpp
-PREDICTOR_CLASS = GSharePredictor
 else
-$(error Unknown PREDICTOR '$(PREDICTOR)'. Valid values: bimodal bi-mode perceptron tage-sc-l)
+$(error Unknown PREDICTOR '$(PREDICTOR)'. Valid values: bimodal bi-mode perceptron gshare tage-sc-l)
 endif
 PREDICTOR_FLAGS += -DPREDICTOR_HEADER='"$(PREDICTOR_HDR)"' -DPREDICTOR_CLASS=$(PREDICTOR_CLASS)
+
+# Optional predictor parameters, e.g. make INDEX_BITS=12 HISTORY_LENGTH=16
+# If unset, each predictor uses its built-in default.
+ifdef INDEX_BITS
+PREDICTOR_FLAGS += -DINDEX_BITS=$(INDEX_BITS)
+endif
+ifdef HISTORY_LENGTH
+PREDICTOR_FLAGS += -DHISTORY_LENGTH=$(HISTORY_LENGTH)
+endif
 
 OBJ = cond_branch_predictor_interface.o
 DEPS = cbp.h $(PREDICTOR_HDR)
@@ -72,18 +81,19 @@ lib:
 cbp: $(OBJ) | lib
 	$(CC) $(FLAGS) -o $@ $^
 
-# Rewrite .predictor only when PREDICTOR changes so objects rebuild after a switch
-.predictor: FORCE
-	@echo '$(PREDICTOR)' | cmp -s - $@ || echo '$(PREDICTOR)' > $@
+# Rewrite .build_config only when the predictor settings change so objects rebuild
+BUILD_CONFIG = $(PREDICTOR) $(INDEX_BITS) $(HISTORY_LENGTH)
+.build_config: FORCE
+	@echo '$(BUILD_CONFIG)' | cmp -s - $@ || echo '$(BUILD_CONFIG)' > $@
 
 FORCE:
 
-$(OBJ): .predictor
+$(OBJ): .build_config
 
 %.o: %.cc $(DEPS)
 	$(CC) $(FLAGS) -c -o $@ $<
 
 
 clean:
-	rm -f *.o cbp .predictor
+	rm -f *.o cbp .build_config
 	make -C lib clean
