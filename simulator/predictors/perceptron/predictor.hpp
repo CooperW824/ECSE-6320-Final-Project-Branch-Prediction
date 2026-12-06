@@ -3,24 +3,33 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <unordered_map>
 
 #define UNUSED (void)seq_no
 
-// History Length is max 64
+#ifndef HISTORY_LENGTH
 #define HISTORY_LENGTH 32
+#endif
 
-// This should be floor(1.93 * HISTORY_LENGTH + 14) as per Jimenez et al.
-#define TRAINING_THRESHOLD 75
+static_assert(HISTORY_LENGTH <= 64, "history bits must fit in a uint64_t");
+
+constexpr uint32_t TRAINING_THRESHOLD =
+    static_cast<uint32_t>(1.93 * static_cast<double>(HISTORY_LENGTH) + 14);
 
 // This should be 1 + log_2(Training Threshold)
-#define WEIGHT_BITS 7
+const uint32_t WEIGHT_BITS =
+    1 + static_cast<uint32_t>(std::log2(TRAINING_THRESHOLD));
 
 // This should be a power of 2, and is the number of perceptrons in the table
 
+// History Length is max 64
+#ifndef INDEX_BITS
 #define INDEX_BITS 10
+#endif
+
 #define BRANCH_TABLE_SIZE (1 << INDEX_BITS) // 2^INDEX_BITS
 
 static inline uint32_t hash_pc(uint64_t pc) {

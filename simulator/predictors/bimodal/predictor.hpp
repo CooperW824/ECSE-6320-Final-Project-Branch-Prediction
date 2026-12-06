@@ -15,7 +15,9 @@
 // by 2 bits per entry. This is a small table size for testing purposes.
 // In a real predictor, this would be much larger.
 
+#ifndef INDEX_BITS
 #define INDEX_BITS 10
+#endif
 #define BRANCH_TABLE_SIZE (1 << INDEX_BITS)
 
 static inline uint32_t hash_pc(uint64_t pc) {
