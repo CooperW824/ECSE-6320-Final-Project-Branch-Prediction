@@ -15,7 +15,14 @@
 // by 2 bits per entry. This is a small table size for testing purposes.
 // In a real predictor, this would be much larger.
 
-#define BRANCH_TABLE_SIZE 1024
+#define INDEX_BITS 10
+#define BRANCH_TABLE_SIZE (1 << INDEX_BITS)
+
+static inline uint32_t hash_pc(uint64_t pc) {
+  uint64_t h = pc ^ (pc >> INDEX_BITS) ^ (pc >> (2 * INDEX_BITS)) ^
+               (pc >> (3 * INDEX_BITS));
+  return h & (BRANCH_TABLE_SIZE - 1);
+}
 
 enum class BranchState : uint8_t {
   STRONGLY_NOT_TAKEN = 0,
@@ -35,10 +42,8 @@ public:
   BimodalPredictor(void) {}
 
   void setup() {
-    for (auto &state : branch_table) {
-      state = BranchState::WEAKLY_NOT_TAKEN; // Initialize all branches to
-                                             // weakly not taken
-    }
+    branch_table.fill(BranchState::WEAKLY_NOT_TAKEN); // Initialize all branches
+                                                      // to weakly not taken
   }
 
   void terminate() {}
@@ -51,9 +56,9 @@ public:
 
   bool predict(uint64_t seq_no, uint8_t piece, uint64_t PC) {
     // If the branch is not in the table, we assume it is not taken
-    PC = PC % BRANCH_TABLE_SIZE; // Use modulo to fit into the table size
 
-    BranchState state = branch_table[PC];
+    BranchState state = branch_table[hash_pc(
+        PC)]; // Use the hash of the PC to index into the table
     return (state == BranchState::WEAKLY_TAKEN ||
             state == BranchState::STRONGLY_TAKEN);
   }
@@ -75,11 +80,9 @@ public:
 
   void update(uint64_t seq_no, uint8_t piece, uint64_t PC, bool resolveDir,
               bool predDir, uint64_t nextPC) {
-    // If the branch is not in the table, we add it with the initial state
-    PC = PC % BRANCH_TABLE_SIZE; // Use modulo to fit into the table size
     // Since we're using an array, we don't need to check if the branch is in
     // the table We can directly access it using the PC as the index
-    BranchState &state = branch_table[PC];
+    BranchState &state = branch_table[hash_pc(PC)];
 
     // Update the state based on the resolved direction
     if (resolveDir) {
