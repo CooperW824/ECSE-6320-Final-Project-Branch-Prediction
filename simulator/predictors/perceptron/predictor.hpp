@@ -70,9 +70,8 @@ public:
       }
     }
 
-    global_history_register = (uint64_t)1
-                              << HISTORY_LENGTH; // Set the first bit to 1 since
-                                                 // that is the bias weight.
+    global_history_register = (uint64_t)1; 
+                             
   }
 
   void setup() {}
