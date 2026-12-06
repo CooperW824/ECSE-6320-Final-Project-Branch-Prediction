@@ -2,7 +2,7 @@ simulator-traces
 *.aux
 *.fdb_latexmk
 *.fls
-*.log
+Werner-Perceptron-Branch-Prediction.log
 *.gz
 *.o
 .predictor
@@ -11,3 +11,5 @@ cbp
 .~lock.*
 .build_config
 build/
+*.out
+__pycache__
