@@ -16,9 +16,11 @@ The simulator is the Championship Branch Prediction 2025 (CBP2025) framework, an
 | `Utils/Predictor_Sizes.csv` | Table of predictor sizes and their index and history bits. Read by `build_all.sh`. |
 | `simulator-traces/` | Trace files (`<workload>/<workload>_<n>_trace.gz`). Not tracked by git. |
 | `results/` | Output of `run_sims.py` (see below). |
+| `results/plots` | The matplotlib output images for all of the plots in the paper. |
 | `example_simulator_output.txt` | Example of the raw output one simulator run prints. |
 | `paper/` | LaTeX source and PDF of the project report. |
 | `references/` | Reference papers (Bi-Mode, Perceptron, TAGE-SC-L, and industrial designs). |
+| `opencode/` | Session logs from my work with OpenCode for setting up build, runner, and plotting scripts. |
 
 ## Prerequisites
 

@@ -18,7 +18,7 @@
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
 
-\title{Perceptron is All You Need: Fast and Accurate Branch Prediction with the Perceptron Algorithm}
+\title{Machine Learning for Dynamic Branch Prediction: An Evaluation of the Perceptron Algorithm}
 
 \author{\IEEEauthorblockN{Cooper Werner}
 	\IEEEauthorblockA{\textit{Douglas A. Mercer Department of Electrical and Computer Systems Engineering} \\
@@ -58,8 +58,8 @@ weaknesses. In this paper, I explore the use of the perceptron algorithm for bra
 et al., which utilizes a simple machine learning technique to make predictions based on the history of branch outcomes.
 I implement a number of different branch predictors, including a perceptron predictor, and evaluate their branch
 prediction and instruction per cycle (IPC) performance using the CBP2026 benchmark suite to replicate the results of
-Jimenez et al. and answer the our central question: is the perceptron algorithm all you need for fast and accurate
-branch prediction?
+Jimenez et al. and answer the our central question: can the perceptron algorithm achieve high accuracy and IPC
+performance?
 
 \section{Background}
 
@@ -220,6 +220,10 @@ given by equation \ref{eq:perceptron_storage}.
 	\text{Perceptron Bits} = 2^n \times (h + 1) \times w + h + 64 \cdot (n + s + h) \text{ bits}
 \end{equation}
 
+Lastly, the TAGE-SC-L predictor is a complex branch predictor that uses multiple tables of counters and a global
+history register to make predictions. \cite{Seznec1996Multiple} I used the default configuration of the TAGE-SC-L
+predictor provided by the CBP2025 benchmark suite which has a total resource usage of 32KiB. \cite{Rotenberg20256Th}
+
 \section{Methodology}
 
 To evaluate the performance of the different branch prediction algorithms, I implemented each algorithm in C++ running
@@ -230,11 +234,13 @@ about the execution of the applications to potential branch predictors to measur
 
 The CBP2025 benchmark suite provides 6 classifications of workloads: int, fp, infra, compress, media, and web.
 \cite{Rotenberg20256Th} To get a representative sample of workloads, I selected the first two workloads from each
-classification, for a total of 12 workloads. My python script then collects the instruction per cycle (IPC),
-misprediction rate, and miss prediction per kilo instruction (MPKI) for each workload and each branch predictor
-configuration. The IPC and MPKI are then averaged using the geometric mean to get a single value for each branch
-predictor configuration. The misprediction rate is averaged using the harmonic mean to get a single value for each
-branch predictor configuration.
+classification, for a total of 12 workloads. My python script then collects the instruction per cycle (IPC)
+\footnote{The IPC reported is the one that is given by the CBP2025 benchmark suite, I am not exactly sure how it is
+	calculated, so it may or may not reflect the true performance in a real-world scenario. However, it provides a good
+	indication of the relative performance of the different branch predictors.}, misprediction rate, and miss prediction
+per kilo instruction (MPKI) for each workload and each branch predictor configuration. The IPC and MPKI are then
+averaged using the geometric mean to get a single value for each branch predictor configuration. The misprediction rate
+is averaged using the harmonic mean to get a single value for each branch predictor configuration.
 
 With my predictors I ran three experiments to evaluate the performance of each branch predictor. The first experiment
 looks at the average miss rate and IPC performance of each branch predictor at a fixed storage budget of 32KiB. The
@@ -243,8 +249,13 @@ budget from 256B to 32KiB. The third experiment looks at the MPKI performance of
 twelve workloads at fixed storage sizes of 8KiB, 16KiB, and 32KiB. The results of these experiments are presented in
 the next section. To ensure fairness, each branch predictor was configured to use approximately the same amount of
 storage for each experiment. The budgets weren't strict, but rather approximate this way Gshare wouldn't be harmed by
-being forced to use half the storage to accomodate its history bits. The different configurations for each predictor are listed in Table
-\ref{tab:branch_predictor_configs}.
+being forced to use half the storage to accomodate its history bits. The different configurations for each predictor
+are listed in Table \ref{tab:branch_predictor_configs}.
+
+Since we are looking at just the branch prediction performance of each predictor, we are not concerned with the latency
+of each predictor. This avoids any potential latency issues that may arise from my implementations of the branch
+predictors. This also removes any potential caching or memory hierarchy slow downs that would come from my simulation
+but would not be present in a real CPU implementation.
 
 \begin{table}[t]
 	\centering
@@ -271,10 +282,158 @@ being forced to use half the storage to accomodate its history bits. The differe
 	\end{tabular}
 \end{table}
 
+\section{Results}
+
+\subsection{Predictor Resource Sweep}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/03_miss_rate_scatter.png}
+	\caption{The harmonic mean miss rate plotted against resource usage (lower is better). Although for small storage budgets
+		the perceptron predictor is not the best, it quickly becomes the best performing predictor as the storage
+		budget passes 1.5KiB.}
+	\label{fig:predictor_size_sweep_miss_rate}
+\end{figure}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/04_ipc_scatter.png}
+	\caption{The geometric mean IPC plotted against resource usage (higher is better). The IPC gains for the predictors model the inverse
+		of the miss rate, as the miss rate decreases, the IPC increases. The perceptron predictor becomes the best performing
+		predictor as the storage budget passes 2KiB.}
+	\label{fig:predictor-size_sweep-ipc}
+\end{figure}
+
+As shown in figure~\ref{fig:predictor_size_sweep_miss_rate} and figure~\ref{fig:predictor-size_sweep-ipc}, when the
+storage budget increases, all but the bimodal predictor show significant improvements in both miss rate and IPC
+performance. While the perceptron predictor struggles at the lower storage budgets, performing worse than even the
+bimodal predictor at 256B limit, it quickly becomes the best performing predictor as the storage budget increases.
+Increasing the performance budget to just 512B, the perceptron's misprediction rate drops by 36.4\%. Once the storage
+budget passes 1.5KiB, the perceptron predictor becomes the best performing predictor in terms of miss rate, and at 2KiB
+it becomes the best performing predictor in terms of IPC. The perceptron predictor continues to improve but with
+diminishing returns as the storage budget increases, and at 32KiB it is the best performing predictor in both miss rate
+and IPC performance. At 32KiB, the perceptron predictor achieves a 0.492\% better miss rate and a 0.062 increase in IPC
+than the next best performing predictor, the bi-mode predictor. It's important to remember that this is only an average
+of 12 workloads, and the perceptron predictor does not perform the best for every workload.
+
+\subsection{Per-Workload Results}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/05a_mpki_per_trace_8KiB.png}
+	\caption{The MPKI for each workload at 8KiB storage budget. The perceptron predictor performs the best for 7 of the 12 workloads, and never performs the worse than the bimodal predictor. }
+	\label{fig:mpki_per_trace_8kib}
+\end{figure}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/05b_mpki_per_trace_16KiB.png}
+	\caption{The MPKI for each workload at 16KiB storage budget. The perceptron predictor performs the best for 9 of the 12 workloads, and when its not the best, it is still a close second or tied for second place.}
+	\label{fig:mpki_per_trace_16kib}
+\end{figure}
+
+Consistently, the perceptron predictor performs the best for the majority of workloads at each storage budget. At 8KiB,
+the perceptron predictor performs the best for 7 of the 12 workloads, for three of the workloads, the perceptron
+predictor is so close to the best performing predictor that its statistical significance is questionable, and for the
+remaining two workloads, the perceptron predictor has a slightly worse MPKI than the the bi-mode predictor. At 16KiB,
+the perceptron predictor performs the best for 9 of the 12 workloads, and when its not the best, it is still a close
+second or tied for second place. For the infrastructure workloads, the perceptron predictor performs the best for both
+workloads at 8KiB and 16KiB. This might be a contributor to why the IBM's z/Architecture uses a perceptron predictor.
+However, this is not confirmed by IBM, and is purely speculation on my part with limited data and knowledge of the
+z/Architecture. On both of the floating point workloads, all of the predictors perform relatively the same. This might
+be because floating point workloads tend to have harder to predict branches, however this is also speculation on my
+part.
+
+\subsection*{Perceptron is Not the Best We Can Do}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/01_miss_rate_32KiB.png}
+	\caption{The harmonic mean miss rate for each of the predictors at 32KiB storage budget. The TAGE-SC-L predictor outperforms all of the other predictors in both miss rate and IPC performance.}
+	\label{fig:32kib_miss_rate}
+\end{figure}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/02_ipc_32KiB.png}
+	\caption{The IPC for each of the predictors at 32KiB storage budget. The TAGE-SC-L predictor outperforms all of the other predictors in both miss rate and IPC performance.}
+	\label{fig:32kib_ipc}
+\end{figure}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{../results/plots/05c_mpki_per_trace_32KiB.png}
+	\caption{The MPKI for each workload at 32KiB storage budget. The TAGE-SC-L predictor outperforms all of the other predictors in all workloads.}
+	\label{fig:32kib_mpki}
+\end{figure}
+
+So far I haven't shown the results of the TAGE-SC-L predictor, which was the winner of the CBP2016 competition. The
+TAGE-SC-L predictor is a complex branch predictor that expands the the standard Tagged Geometry approach by adding a
+statistical corrector, and a simple loop predictor. \cite{Seznec1996Multiple} As you would expect, the TAGE-SC-L
+predictor outperforms all of the other predictors in both miss rate and IPC performance. This is shown in
+figure~\ref{fig:32kib_miss_rate}, figure~\ref{fig:32kib_ipc}, and figure~\ref{fig:32kib_mpki}. In my testing, the
+TAGE-SC-L achieves a miss rate that is more than half that of the perceptron predictor (a 1.5\% absolute difference in
+miss rate), and an IPC that is 0.29 instructions per cycle higher than the perceptron predictor. This shows that while
+the perceptron predictor is a good simple predictor, it does show its limitations when compared to more complex
+predictors. This can also be seen in the per-workload results, where in the floating point workloads, the basic
+predictors perform relatively the same, but the TAGE-SC-L predictor performs significantly better than all of the other
+predictors. Its a similar story for the rest of the workloads, where the TAGE-SC-L predictor consistently outperforms
+all of the other predictors.
+
+While the perceptron predictor is a good simple predictor, it is not the best we can do for branch prediction. It is
+worth mentioning that the TAGE-SC-L predictor is significantly more complex than the perceptron predictor, therefore
+requires not just the same amount of storage, but also more transistors and logic to implement. Its greater complexity
+also means that it may induce more latency in the branch prediction stage, which could negatively impact real world
+performance when implemented in a real CPU. However, this is outside the scope of this paper, and I leave it to future
+work to explore the tradeoffs between complexity, latency, and speed of branch predictors.
+
+\section{Analysis}
+
+Overall, the perceptron predictor is a good simple predictor that achieves high branch prediction accuracy and IPC
+performance. It outperforms the other simple predictors in many cases, and is a good choice for a simple branch
+predictor. While the perceptron predictor did well it does struggle in certain use cases. If your CPU is small doesn't
+have a lot of storage for branch prediction, the perceptron predictor may not be the best choice. While many
+microcontrollers and embedded systems don't use branch prediction at all, cores like the ARM Cortex-M7 do have a branch
+predictor, but in the M7's case, it uses a 64-Entry Branch Target Address Cache (BTAC) for branch prediction.
+\cite{STMicroelectronicsSTM32H7}
+
+For highly complex workloads like floating point workloads, the perceptron predictor may not be the best choice. The
+TAGE-SC-L predictor is far more complex than the perceptron predictor, but achieves significantly better branch
+prediction accuracy and IPC performance. For modern high performance CPUs, the TAGE-SC-L predictor is a better choice
+than the perceptron predictor. This likely a contributing factor to why AMD has moved to TAGE based branch predictors
+in their Zen 5 and Zen 6 architecture. \cite{Cozma2024Zen} Similarly, IBM has moved to TAGE based branch predictors in
+their z/Architecture. \cite{Palacio2025IBM}
+
+This brings us back to our central question: can the perceptron algorithm achieve high accuracy and IPC performance?
+The answer is a resounding yes, the perceptron algorithm can achieve high accuracy and IPC performance, especially when
+compared to other simple branch predictors. However this comes at a cost, the perceptron predictor requires more memory
+to be effective compared to other simple branch predictors, and it increases the complexity of the branch predictor.
+For modern high performance CPUs, the perceptron predictor is not the best choice, and more complex predictors like
+TAGE-SC-L are a better choice. The perceptron predictor was a good step in the evolution of branch predictors, and it
+has been used in real world applications, but it is no longer the best choice for modern high performance CPUs.
+
+\section{Conclusion}
+
+In this paper, I explored the use of the perceptron algorithm for branch prediction, which has been shown to be
+effective in previous research and in real world applications. I implemented a number of different branch predictors,
+including a perceptron predictor, and evaluated their branch prediction and instruction per cycle (IPC) performance
+using the CBP2025 benchmark suite. I found that the perceptron predictor is able to achieve high branch prediction
+accuracy and IPC performance, outperforming other simple branch predictors in many cases. The perceptron predictor
+represents a good step in the evolution of branch predictors, however, their relative simplicity memory requirements
+make them less suitable for modern high performance CPUs. Predictors TAGE-SC-L achieve significantly better branch
+prediction accuracy and IPC performance while being able to utilize a similar amount of storage.
+
 % Set the bibliography style to IEEEtran
 \bibliographystyle{IEEEtran}
 
 % Link your .bib file (without the .bib extension)
 \bibliography{references}
+
+\section{Appendix}
+
+I used AI to help me write and verify the code for my branch predictors, to write scripts to make building and running
+each of the experiments easier, and to write scripts for plotting the results. The full conversations and contribution
+from the AI are included in the appendix and in the project's GitHub repository.
+
+\begin{itemize}
+	\item I used Claude to help formulate my experiment, to verify the correctness of my branch predictor implementations, and to
+	      double check my equations for calculating the resource utilization of each branch predictor.
+	      https://claude.ai/share/184c7710-e765-46df-88c4-2459f70942f6
+	\item I used OpenCode to write the build script, the runner script, and the plotting script for my experiments. The open code
+	      session logs can be found in the project's GitHub repository.
+\end{itemize}
 
 \end{document}
